@@ -5,14 +5,28 @@
 // (presentation never reaches into infrastructure directly).
 import { $ } from '../dom.js';
 import { fm2, esc } from '../formatters.js';
-import { hhmm } from '../../domain/time.js';
+import { hhmm, dayRel, dayKey } from '../../domain/time.js';
 import { PKIND, MSG } from '../../domain/kinds.js';
 import { NUM } from '../../domain/numbers.js';
 import { liveTxs } from '../../domain/ledger.js';
-import { pendingItems, confirmPending, ignorePending } from '../../application/smsImport.js';
+import { pendingItems, confirmPending, ignorePending, pendScope, ignorePendingMany, unignorePending } from '../../application/smsImport.js';
 import { writable } from '../../application/sync.js';
 import { entryChk, WARN_SD, WARN_SM } from '../../domain/limits.js';
 import { toast } from './toast.js';
+import { openSheet, closeSheet } from './sheet.js';
+
+var SHOW_FIRST = 5;
+
+/** @param {number} ts @param {boolean} [withYear] */
+function dateLbl(ts, withYear) {
+  return new Date(ts).toLocaleDateString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long' });
+}
+
+/** Day separator text: النهارده / إمبارح / date. */
+function dayLabel(ts, now) {
+  var r = dayRel(ts, now);
+  return r === 'today' ? 'النهارده' : r === 'yesterday' ? 'إمبارح' : dateLbl(ts);
+}
 
 /** Warning text for an already-happened receive (in / deposit) landing on wallet `wid`. */
 function pendWarnText(state, C, kind, a, wid) {
@@ -41,7 +55,7 @@ export function renderPend(store, computeResult, smsAvailable) {
   var box = $('#pendBox');
   var items = pendingItems(state.wallets, state.inbox, liveTxs(state.ledger), computeResult);
   var key = items.map(function (i) { return i.id + ':' + (i.sug || '') + ':' + (i.bal == null ? '' : i.bal) + ':' + (i.drift || ''); }).join('|') +
-    '|' + state.wallets.map(function (w) { return w.id + w.name; }).join(',') + '|' + (smsAvailable ? 1 : 0);
+    '|' + state.wallets.map(function (w) { return w.id + w.name; }).join(',') + '|' + (smsAvailable ? 1 : 0) + '|' + (state.ui.pendAll ? 1 : 0) + '|' + dayKey(Date.now());
   $('#smsInfo').textContent = smsAvailable
     ? 'التطبيق بيقرا رسائل فودافون كاش على الموبايل ده ويعرضها كعمليات مقترحة تأكدها بضغطة.'
     : 'قراءة الرسائل بتشتغل في تطبيق الأندرويد (APK) بس. العمليات المقترحة من أي موبايل بتظهر هنا برضه.';
@@ -54,7 +68,11 @@ export function renderPend(store, computeResult, smsAvailable) {
   var ws = state.wallets.filter(function (w) { return w.active !== false && w.type !== 'insta'; });
   var h = '<div class="card"><div class="row" style="justify-content:space-between"><b>رسائل جديدة (' + items.length + ')</b>' + (smsAvailable ? '<button class="btn-ghost" id="smsScan2" style="flex:0 0 auto">فحص</button>' : '') + '</div>';
   if (!items.length) h += '<div class="small">مفيش رسائل جديدة.</div>';
-  items.forEach(function (it) {
+  if (items.length > 1) h += '<button class="btn-ghost pend-ign" id="pendIgn">تجاهل القديم…</button>';
+  var now = Date.now(), shown = state.ui.pendAll ? items.length : Math.min(SHOW_FIRST, items.length), lastDay = '';
+  items.slice().reverse().slice(0, shown).forEach(function (it) {
+    var dk = dayKey(it.ts);
+    if (dk !== lastDay) { lastDay = dk; h += '<div class="pday">' + dayLabel(it.ts, now) + '</div>'; }
     var isF = it.k !== 'dep', lbl = it.k === 'cashout' ? 'خسارة السحب' : 'عمولتك';
     var defF = it.k === 'in' || it.k === 'out' ? Math.round(it.a * state.settings.feePct / 100) : it.k === 'cashout' ? Math.round(it.a * state.settings.feePctC / 100) : 0;
     var pw0 = pendWarnText(state, computeResult, it.k, it.a, it.sug), canDef = it.k === 'in' || it.k === 'out';
@@ -67,7 +85,69 @@ export function renderPend(store, computeResult, smsAvailable) {
       (canDef ? '<details class="xtra" data-perm="credit"><summary>خيارات إضافية</summary><div class="xtra-body"><label class="check"><input type="checkbox" data-pdl="1"> آجل (الكاش هيتسلّم بعدين)</label><input data-pcn="1" autocomplete="off" list="custList" placeholder="اسم العميل"></div></details>' : '') +
       '<div class="row"><button class="btn-ghost" data-pig="1">تجاهل</button><button class="btn-primary" data-pok="1">تسجيل</button></div></div>';
   });
+  if (items.length > SHOW_FIRST) h += '<button class="btn-ghost" id="pendMore">' + (state.ui.pendAll ? 'إخفاء الباقي' : 'عرض الباقي (' + (items.length - SHOW_FIRST) + ')') + '</button>';
   box.innerHTML = h + '</div>';
+}
+
+/** Toggle "show all pending cards". */
+export function togglePendAll(store) {
+  store.patchUI({ pendAll: !store.getState().ui.pendAll, pendKey: '' });
+}
+
+/**
+ * Sheet to ignore many old pending messages at once (hides only; undo from the toast).
+ * @param {ReturnType<typeof import('../store.js').createStore>} store
+ * @param {object} ctx
+ * @param {import('../../domain/compute.js').ComputeResult} C
+ */
+export function openPendIgnoreSheet(store, ctx, C) {
+  var state = store.getState(), now = Date.now();
+  var items = pendingItems(state.wallets, state.inbox, liveTxs(state.ledger), C);
+  var defs = [['old7', 'أقدم من 7 أيام', 'ابقي على آخر 7 أيام'], ['before', 'قبل النهارده', 'ابقي على رسائل النهارده بس'], ['all', 'كل الرسائل', 'هتتجاهل كل حاجة']];
+  var opts = [], prev = 0;
+  defs.forEach(function (d) {
+    var sc = pendScope(items, now, d[0]);
+    if (sc.ids.length > prev) { opts.push({ key: d[0], title: d[1], sub: d[2], sc: sc }); prev = sc.ids.length; }
+  });
+  var h = '<div class="sheet" role="dialog" aria-label="تجاهل الرسائل القديمة"><b>تجاهل الرسائل القديمة</b>' +
+    '<p class="small">التجاهل بيخفي الرسائل بس. مش بيسجّل عمليات ومش بيمسح حاجة، وتقدر تتراجع بعدها.</p>';
+  if (!opts.length) h += '<div class="small">مفيش رسائل قديمة تتجاهل.</div>';
+  opts.forEach(function (o, i) {
+    var cls = o.key === 'all' ? 'btn-danger' : i === 0 ? 'btn-primary' : 'btn-ghost';
+    h += '<button class="' + cls + ' pigopt" data-ig="' + o.key + '"><b>' + o.title + ' (' + o.sc.ids.length + ')</b><span class="small">' +
+      dateLbl(o.sc.oldest) + (dateLbl(o.sc.oldest) !== dateLbl(o.sc.newest) ? ' ← ' + dateLbl(o.sc.newest) : '') + ' · ' + o.sub + '</span></button>';
+  });
+  h += '<button class="btn-ghost" id="igCancel">إلغاء</button></div>';
+  openSheet(h, function () {
+    document.getElementById('igCancel').onclick = closeSheet;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ig]'), function (b) {
+      b.onclick = function () {
+        if (b.dataset.ig === 'all' && !b.classList.contains('armed')) { b.classList.add('armed'); b.firstChild.textContent = 'اضغط تاني للتأكيد: تجاهل الكل'; return; }
+        ignoreScopeAction(store, ctx, C, b.dataset.ig);
+      };
+    });
+  });
+}
+
+async function ignoreScopeAction(store, ctx, C, scope) {
+  var state = store.getState();
+  if (!writable(state)) { toast('استنى لحد ما البيانات تتحمّل', true); return; }
+  var items = pendingItems(state.wallets, state.inbox, liveTxs(state.ledger), C);
+  var ids = pendScope(items, Date.now(), scope).ids;
+  closeSheet();
+  store.patchUI({ pendKey: '' });
+  var added = await ignorePendingMany(ctx.db, ctx.queue, ctx.deviceId, state.inbox, ids);
+  store.patchUI({ pendKey: '' });
+  if (!added.length) return;
+  toast('اتجاهلت ' + added.length + ' رسالة', false, {
+    label: 'تراجع',
+    run: async function () {
+      store.patchUI({ pendKey: '' });
+      await unignorePending(ctx.db, ctx.queue, ctx.deviceId, store.getState().inbox, added);
+      store.patchUI({ pendKey: '' });
+      toast('رجّعت ' + added.length + ' رسالة');
+    },
+  });
 }
 
 /**

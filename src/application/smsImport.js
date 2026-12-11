@@ -113,6 +113,60 @@ export function pendingItems(wallets, inbox, liveTxList, computeResult) {
 }
 
 /**
+ * Which pending items a bulk "ignore" would hide.
+ * `old7` keeps today + the 6 days before it, `before` keeps only today, `all` hides everything.
+ * @param {{id: string, ts: number}[]} items
+ * @param {number} now
+ * @param {'old7'|'before'|'all'} scope
+ * @returns {{ids: string[], oldest: number, newest: number}}
+ */
+export function pendScope(items, now, scope) {
+  var ds = dayStart(now);
+  var cut = scope === 'all' ? Infinity : scope === 'before' ? ds : dayStart(ds - 6 * 864e5 + 12 * 36e5);
+  var hit = items.filter(function (i) { return i.ts < cut; });
+  var ts = hit.map(function (i) { return i.ts; });
+  return {
+    ids: hit.map(function (i) { return i.id; }),
+    oldest: ts.length ? Math.min.apply(null, ts) : 0,
+    newest: ts.length ? Math.max.apply(null, ts) : 0,
+  };
+}
+
+/**
+ * Ignore many pending items in one write. Returns the ids that were newly added to this
+ * device's ignore list (so an undo removes only those).
+ * @param {import('./ports.js').DbPort} db
+ * @param {(fn: () => Promise<any>) => Promise<any>} queue
+ * @param {string} deviceId
+ * @param {Record<string, object>} inbox
+ * @param {string[]} ids
+ * @returns {Promise<string[]>}
+ */
+export async function ignorePendingMany(db, queue, deviceId, inbox, ids) {
+  var m = readInbox(inbox, deviceId), have = {}, added = [];
+  m.ign.forEach(function (i) { have[i] = 1; });
+  ids.forEach(function (i) { if (!have[i]) { have[i] = 1; m.ign.push(i); added.push(i); } });
+  if (added.length) await saveInbox(db, queue, deviceId, m);
+  return added;
+}
+
+/**
+ * Undo of a bulk ignore: removes only `ids` from this device's ignore list.
+ * @param {import('./ports.js').DbPort} db
+ * @param {(fn: () => Promise<any>) => Promise<any>} queue
+ * @param {string} deviceId
+ * @param {Record<string, object>} inbox fresh inbox state
+ * @param {string[]} ids
+ */
+export async function unignorePending(db, queue, deviceId, inbox, ids) {
+  var m = readInbox(inbox, deviceId), rm = {};
+  ids.forEach(function (i) { rm[i] = 1; });
+  m.ign = m.ign.filter(function (i) { return !rm[i]; });
+  await saveInbox(db, queue, deviceId, m);
+  return m;
+}
+
+/**
  * @param {import('./ports.js').DbPort} db
  * @param {(fn: () => Promise<any>) => Promise<any>} queue
  * @param {string} deviceId
