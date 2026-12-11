@@ -132,6 +132,12 @@
 
 /* ---------- toast ---------- */
 .toast{position:fixed;inset-inline:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));margin-inline:auto;max-width:420px;background:var(--fg);color:var(--bg);padding:11px 14px;border-radius:var(--r-md);font-size:var(--fs-md);z-index:20;text-align:center}
+.toast.act{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);text-align:start}
+.toast-act{background:transparent;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:44px;padding-inline:var(--sp-3)}
+.pday{font-size:var(--fs-sm);font-weight:600;color:var(--muted);padding-block:var(--sp-1)}
+.pend-ign{align-self:flex-start}
+.pigopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;width:100%}
+.pigopt .small{color:inherit;opacity:.85}
 .toast.bad{background:var(--bad);color:var(--accent-fg)}
 @media (min-width:640px){.toast{bottom:24px}}
 
