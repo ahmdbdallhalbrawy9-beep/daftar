@@ -10,11 +10,14 @@ import { toast } from '../components/toast.js';
 import { NUM } from '../../domain/numbers.js';
 import { baseK, isInsta, MSG, KIND } from '../../domain/kinds.js';
 import { walletCost } from '../../domain/money.js';
+import { entryChk, MSG_SM, WARN_SD, WARN_SM } from '../../domain/limits.js';
+import { deferLimitCheck, custKey } from '../../domain/customers.js';
 import { rank } from '../../domain/rank.js';
 import { splitWallets, resolveCollector } from '../../domain/wallets.js';
 import { buildPlan, suggestAutoSplit } from '../../domain/plan.js';
 import { recordTransaction } from '../../application/transactions.js';
 import { setupWallets } from '../../application/wallets.js';
+import { setCustomerLimit } from '../../application/customers.js';
 import { writable } from '../../application/sync.js';
 import { showTab } from '../router.js';
 
@@ -40,31 +43,47 @@ export function setupHTML() {
  */
 export function renderTx(store, C) {
   var state = store.getState(), ui = state.ui;
-  var k = ui.kind, bk = baseK(k), isI = isInsta(k), A = NUM($('#amt').value), F = NUM($('#fee').value), sp0 = (k === 'out' || k === 'iout') && ui.sm !== 'one';
+  var k = ui.kind, bk = baseK(k), isI = isInsta(k), A = NUM($('#amt').value), F = NUM($('#fee').value), sp0 = (k === 'out' || k === 'iout') && ui.sm !== 'one' && !(ui.pay && k === 'out');
+  var pay = !!ui.pay && k === 'out';
   $('#svcTx').innerHTML = svcHTML(state);
-  $$('#kinds .kind').forEach(function (b) { b.classList.toggle('on', b.dataset.k === k); b.style.display = b.dataset.s === (ui.svc === 'insta' ? 'i' : 'v') ? '' : 'none'; });
+  $$('#kinds .kind').forEach(function (b) { b.classList.toggle('on', b.dataset.k === k && !!b.dataset.pay === pay); b.style.display = b.dataset.s === (ui.svc === 'insta' ? 'i' : 'v') ? '' : 'none'; });
   var isFee = bk === 'in' || bk === 'out' || k === 'cashout' || k === 'itopup';
   $('#feeRow').style.display = isFee ? 'flex' : 'none';
-  $('#feeLbl').textContent = k === 'cashout' ? 'نسبة الخسارة (جنيه)' : k === 'itopup' ? 'رسوم الإيداع (جنيه)' : 'العمولة (جنيه)';
+  $('#feeLbl').textContent = pay ? 'عمولتي (جنيه)' : k === 'cashout' ? 'نسبة الخسارة (جنيه)' : k === 'itopup' ? 'رسوم الإيداع (جنيه)' : 'العمولة (جنيه)';
   if (isFee) {
     if (ui.pct == null) {
       store.patchUI({ pct: k === 'cashout' ? state.settings.feePctC : k === 'itopup' ? state.settings.feePctF : isI ? state.settings.feePctI : state.settings.feePct });
       ui = store.getState().ui;
     }
-    if (!ui.feeManual) { F = Math.round(A * ui.pct / 100); $('#fee').value = A ? String(F) : ''; }
+    if (!ui.feeManual) { F = pay ? 0 : Math.round(A * ui.pct / 100); $('#fee').value = A && !pay ? String(F) : ''; }
     var ps = k === 'itopup' ? [0.6, 0] : [0.5, 1, 1.5, 2];
     if (ps.indexOf(ui.pct) < 0) ps.push(ui.pct);
     if (k !== 'itopup') ps.sort(function (a, b) { return a - b; });
     var lbl = function (p) { return k === 'itopup' ? (p === 0 ? 'ماكينة ATM (مجاناً)' : p === 0.6 ? 'ماكينة فوري (0.6%)' : p + '%') : p + '%'; };
-    $('#pcts').innerHTML = ps.map(function (p) { var on = (!ui.feeManual && ui.pct === p) ? ' on' : ''; return '<button class="chip' + on + '" data-p="' + p + '">' + lbl(p) + '</button>'; }).join('');
+    $('#pcts').innerHTML = pay ? '' : ps.map(function (p) { var on = (!ui.feeManual && ui.pct === p) ? ' on' : ''; return '<button class="chip' + on + '" data-p="' + p + '">' + lbl(p) + '</button>'; }).join('');
   } else F = 0;
   var c = 0, showCost = bk === 'out';
   $('#costRow').style.display = showCost ? 'flex' : 'none';
   if (showCost) {
-    if (!ui.costManual) { c = walletCost(k, A, state.settings, ui.dest); $('#cost').value = A ? String(c) : ''; } else c = NUM($('#cost').value);
-    $('#dest').innerHTML = k === 'out'
+    if (!ui.costManual) { c = pay ? 0 : walletCost(k, A, state.settings, ui.dest); $('#cost').value = A && !pay ? String(c) : ''; } else c = NUM($('#cost').value);
+    $('#dest').innerHTML = pay ? '' : k === 'out'
       ? [['vf', 'لمحفظة فودافون (1 ج)'], ['other', 'لشبكة تانية (0.5% بحد 15)']].map(function (d) { return '<button class="chip' + (ui.dest === d[0] ? ' on' : '') + '" data-d="' + d[0] + '">' + d[1] + '</button>'; }).join('')
       : '<span class="small">إنستاباي بياخد 0.1% بحد أقصى 20 جنيه</span>';
+  }
+
+  // "خيارات إضافية": آجل is only for a one-wallet in/out
+  var xv = !sp0 && (bk === 'in' || bk === 'out');
+  $('#xtra').style.display = xv ? '' : 'none';
+  var dfOn = xv && $('#dlOn').checked;
+  $('#dlBox').style.display = dfOn ? 'flex' : 'none';
+  var dfName = $('#dlName').value.trim(), dfLim = NUM($('#dlLim').value);
+  var names = {};
+  Object.keys(state.settings.cm || {}).forEach(function (q) { names[q] = state.settings.cm[q].n; });
+  Object.keys(C.cust || {}).forEach(function (q) { names[q] = C.cust[q].n; });
+  var nkey = Object.keys(names).map(function (q) { return names[q]; }).sort().join('|');
+  if ($('#custList').dataset.k !== nkey) {
+    $('#custList').dataset.k = nkey;
+    $('#custList').innerHTML = Object.keys(names).map(function (q) { return '<option value="' + esc(names[q]) + '">'; }).join('');
   }
 
   $('#costInp').style.display = sp0 ? 'none' : 'flex';
@@ -77,7 +96,7 @@ export function renderTx(store, C) {
   if (!writable(state)) { nt.innerHTML = '<div class="notice' + (state.waited ? ' bad' : '') + '">' + (state.waited ? 'مش قادر يوصل للبيانات المشتركة. اتأكد من النت وسيب الصفحة مفتوحة.' : 'جارٍ تحميل البيانات…') + '</div>'; }
   else nt.innerHTML = '';
 
-  $('#splitWrap').style.display = (k === 'out' || k === 'iout') ? 'flex' : 'none';
+  $('#splitWrap').style.display = ((k === 'out' || k === 'iout') && !pay) ? 'flex' : 'none';
   $('#smodes').innerHTML = [['one', 'عادي (محفظة واحدة)'], ['direct', 'تقسيم مباشر على كذا محفظة'], ['collect', 'تجميع ثم تحويل']].map(function (m) { return '<button class="chip' + (ui.sm === m[0] ? ' on' : '') + '" data-sm="' + m[0] + '">' + m[1] + '</button>'; }).join('');
   $('#pickTitle').style.display = $('#picker').style.display = sp0 ? 'none' : '';
   $('#splitBox').style.display = sp0 ? 'flex' : 'none';
@@ -85,14 +104,16 @@ export function renderTx(store, C) {
 
   var s = '';
   if (A > 0) {
-    if (bk === 'out') s = '<div>هتاخد من الزبون <b>' + fmt(A + F) + '</b> كاش</div><span class="muted">المحفظة بتنقص ' + fm2(A + c) + (c ? ' (منها رسوم ' + fm2(c) + ')' : '') + ' · صافي ربحك ' + fm2(F - c) + '</span>';
-    else if (bk === 'in') s = '<div>هتدّي الزبون <b>' + fmt(A - F) + '</b> كاش</div><span class="muted">المحفظة بتزيد ' + fmt(A) + ' · ربحك ' + fmt(F) + '</span>';
+    if (dfOn && bk === 'out') s = '<div>العميل هيدفع لك <b>' + fmt(A + F) + '</b> كاش بعدين</div><span class="muted">المحفظة بتنقص ' + fm2(A + c) + (c ? ' (منها رسوم ' + fm2(c) + ')' : '') + ' · الدرج ما بيتأثرش<span data-perm="profit"> · صافي ربحك ' + fm2(F - c) + '</span></span>';
+    else if (dfOn && bk === 'in') s = '<div>هتدّي العميل <b>' + fmt(A - F) + '</b> كاش بعدين</div><span class="muted">المحفظة بتزيد ' + fmt(A) + ' · الدرج ما بيتأثرش<span data-perm="profit"> · ربحك ' + fmt(F) + '</span></span>';
+    else if (bk === 'out') s = '<div>هتاخد من الزبون <b>' + fmt(A + F) + '</b> كاش</div><span class="muted">المحفظة بتنقص ' + fm2(A + c) + (c ? ' (منها رسوم ' + fm2(c) + ')' : '') + '<span data-perm="profit"> · صافي ربحك ' + fm2(F - c) + '</span></span>';
+    else if (bk === 'in') s = '<div>هتدّي الزبون <b>' + fmt(A - F) + '</b> كاش</div><span class="muted">المحفظة بتزيد ' + fmt(A) + '<span data-perm="profit"> · ربحك ' + fmt(F) + '</span></span>';
     else if (k === 'topup') s = '<div>هتطلع <b>' + fmt(A) + '</b> من الدرج وتحطها في المحفظة</div>';
     else if (k === 'itopup') s = '<div>هتطلع <b>' + fmt(A + F) + '</b> من الدرج</div><span class="muted">الحساب بيزيد ' + fmt(A) + ' · رسوم ' + fmt(F) + '</span>';
     else if (k === 'cashout') s = '<div>هتاخد <b>' + fmt(A - F) + '</b> كاش في الدرج</div><span class="muted">المحفظة بتنقص ' + fmt(A) + ' · خسارة ' + fmt(F) + '</span>';
     else s = '<div>هتاخد <b>' + fmt(A) + '</b> من الحساب وتحطها في الدرج</div>';
   } else s = '<span class="muted">اكتب المبلغ وهيقترح لك أنسب محفظة</span>';
-  var need = bk === 'in' ? A - F : bk === 'topup' ? A + F : 0, noCash = A > 0 && need > 0 && C.cash < need - 0.0001;
+  var need = bk === 'in' && !dfOn ? A - F : bk === 'topup' ? A + F : 0, noCash = A > 0 && need > 0 && C.cash < need - 0.0001;
   if (noCash) s += '<div class="cashwarn">لا يوجد نقدية كافية في الدرج (المتاح ' + fmt(C.cash) + ')</div>';
   $('#sum').innerHTML = s;
 
@@ -119,7 +140,25 @@ export function renderTx(store, C) {
   $('#picker').innerHTML = html;
   var balBad = A > 0 && chosen && ((bk === 'out' && chosen.x.bal < A + c - 0.005) || (bk === 'cashout' && chosen.x.bal < A - 0.005));
   if (balBad) $('#sum').insertAdjacentHTML('beforeend', '<div class="cashwarn">' + MSG + '</div>');
-  $('#save').disabled = !(A > 0 && ui.sel && writable(state) && !noCash && !balBad);
+  var blockM = false, extra = '';
+  if (A > 0 && chosen) {
+    var ec = entryChk(chosen.x, state.settings, A);
+    if (bk === 'topup') {
+      if (ec.m) { blockM = true; extra += '<div class="cashwarn">' + MSG_SM + '</div>'; }
+      else if (ec.d) extra += '<div class="cashwarn soft">' + WARN_SD + '</div>';
+    } else if (bk === 'in') {
+      if (ec.m) extra += '<div class="cashwarn soft">' + WARN_SM + '</div>';
+      else if (ec.d) extra += '<div class="cashwarn soft">' + WARN_SD + '</div>';
+    }
+  }
+  var needName = dfOn && A > 0 && !dfName;
+  if (needName) extra += '<div class="cashwarn">اكتب اسم العميل</div>';
+  if (dfOn && dfName && A > 0) {
+    var lc = deferLimitCheck(C, state.settings, dfName, bk, A, F, dfLim);
+    if (lc.over) extra += '<div class="cashwarn soft">' + esc(deferWarnText(dfName, lc)) + '</div>';
+  }
+  if (extra) $('#sum').insertAdjacentHTML('beforeend', extra);
+  $('#save').disabled = !(A > 0 && ui.sel && writable(state) && !noCash && !balBad && !blockM && !needName);
   $('#save').textContent = chosen && !chosen.fits && A > 0 && useLim ? 'سجّل برضه (المحفظة فوق الليميت)' : 'تسجيل العملية';
 }
 
@@ -132,7 +171,7 @@ export function renderSplit(store, C, A, F) {
   var state = store.getState(), ui = state.ui;
   var k = ui.kind, ws = splitWallets(k, state.wallets), coll = ui.sm === 'collect', box = $('#splitBox');
   if (coll) {
-    var resolved = resolveCollector(ws, C, ui.col);
+    var resolved = resolveCollector(ws, C, ui.col, A, state.settings);
     if (resolved !== ui.col) { store.patchUI({ col: resolved }); ui = store.getState().ui; }
   }
   var key = ui.sm + '|' + k + '|' + (coll ? ui.col : '') + '|' + ws.map(function (w) { return w.id + ':' + w.name; }).join(',');
@@ -170,13 +209,20 @@ export function renderSplit(store, C, A, F) {
     else info.textContent = 'هتتجمّع ' + fm2(pl.sum) + ' من المحافظ التانية، والتحويل النهائي ' + fm2(A) + ' من المجمِّعة';
   }
   var s = '';
-  if (A > 0) s = '<div>هتاخد من الزبون <b>' + fmt(A + F) + '</b> كاش</div><span class="muted">رسوم المحافظ ' + fm2(pl.ctot) + ' · صافي ربحك ' + fm2(F - pl.ctot) + '</span>';
+  if (A > 0) s = '<div>هتاخد من الزبون <b>' + fmt(A + F) + '</b> كاش</div><span class="muted">رسوم المحافظ ' + fm2(pl.ctot) + '<span data-perm="profit"> · صافي ربحك ' + fm2(F - pl.ctot) + '</span></span>';
   else s = '<span class="muted">اكتب المبلغ وبعدين وزّعه على المحافظ</span>';
+  if (pl.stuckM) s += '<div class="cashwarn">' + MSG_SM + '</div>';
+  else if (pl.stuckD) s += '<div class="cashwarn soft">' + WARN_SD + '</div>';
   if (pl.short) s += '<div class="cashwarn">' + MSG + '</div>';
   else if (coll && A > 0 && pl.own < -0.005) s += '<div class="cashwarn">المبلغ المحوَّل للمجمِّعة أكبر من المطلوب</div>';
   $('#sum').innerHTML = s;
   $('#save').disabled = !(pl.ok && writable(state));
   $('#save').textContent = pl.ok && over ? 'سجّل برضه (فوق الليميت)' : 'تسجيل العملية';
+}
+
+/** Warning text for a deferred op that pushes a customer's balance over his limit. */
+export function deferWarnText(name, lc) {
+  return 'تنبيه: الآجل على ' + name + ' هيوصل ' + fmt(Math.abs(lc.newV)) + ' وده فوق الحد (' + fmt(lc.lim) + ')';
 }
 
 /** @param {ReturnType<typeof import('../store.js').createStore>} store @param {import('../../domain/compute.js').ComputeResult} C */
@@ -185,7 +231,7 @@ export function autoSplitAction(store, C) {
   var A = NUM($('#amt').value);
   if (!(A > 0)) { toast('اكتب المبلغ الأول', true); return; }
   var ws = splitWallets(ui.kind, state.wallets);
-  var collectorId = ui.sm === 'collect' ? resolveCollector(ws, C, ui.col) : null;
+  var collectorId = ui.sm === 'collect' ? resolveCollector(ws, C, ui.col, A, state.settings) : null;
   var res = suggestAutoSplit(ui.kind, ui.sm, collectorId, ws, C, state.settings, ui.dest, A);
   store.patchUI({ sp: res.splits, spKey: '', col: collectorId });
   if (res.rest > 0.005) toast(MSG, true);
@@ -220,12 +266,16 @@ export async function saveAction(store, ctx, C) {
   var k = ui.kind, A = NUM($('#amt').value), F = (baseK(k) === 'in' || baseK(k) === 'out' || k === 'cashout' || k === 'itopup') ? NUM($('#fee').value) : 0;
   if (!(A > 0) || !writable(state)) return;
   var note = $('#note').value.trim();
-  var isSplit = (k === 'out' || k === 'iout') && ui.sm !== 'one';
+  var isSplit = (k === 'out' || k === 'iout') && ui.sm !== 'one' && !(ui.pay && k === 'out');
   var ws = isSplit ? splitWallets(k, state.wallets) : state.wallets;
   var cc = 0;
   if (!isSplit) { if (baseK(k) === 'out') cc = NUM($('#cost').value); }
+  var xv = !isSplit && (baseK(k) === 'in' || baseK(k) === 'out');
+  var deferred = xv && $('#dlOn').checked, cname = $('#dlName').value.trim(), clim = NUM($('#dlLim').value);
+  var lc = deferred && cname ? deferLimitCheck(C, state.settings, cname, baseK(k), A, F, clim) : null;
   var params = {
-    kind: k, amount: A, fee: F, cost: cc, dest: ui.dest, note: note,
+    deferred: deferred, customer: cname,
+    kind: k, amount: A, fee: F, cost: cc, dest: ui.dest, note: note, pay: !!ui.pay && k === 'out',
     selectedWalletId: ui.sel, splitMode: ui.sm, splits: ui.sp, collectorId: ui.col,
   };
   var res = await recordTransaction(ctx.db, ctx.queue, ctx.clock, ctx.deviceId, state.ledger, params, ws, C, state.settings);
@@ -233,17 +283,25 @@ export async function saveAction(store, ctx, C) {
     if (res.error === 'insufficient') toast(MSG, true);
     else if (res.error === 'choose-collector') toast('حدد المحافظ اللي هتجمّع منها', true);
     else if (res.error === 'split-mismatch') toast('مجموع المبالغ لازم يساوي ' + fm2(A), true);
+    else if (res.error === 'stuck-month') toast(MSG_SM, true);
+    else if (res.error === 'need-name') toast('اكتب اسم العميل', true);
     return;
   }
+  var warnTxt = (res.warn === 'm' ? WARN_SM : res.warn === 'd' ? WARN_SD : '') + (lc && lc.over ? ' ' + deferWarnText(cname, lc) : '');
+  if (deferred && clim > 0) {
+    var cur = (state.settings.cm || {})[custKey(cname)];
+    if (!cur || cur.lim !== clim) await setCustomerLimit(ctx.db, ctx.queue, store.getState().settings, cname, clim);
+  }
+  if (deferred) { $('#dlOn').checked = false; $('#dlName').value = ''; $('#dlLim').value = ''; }
   if (isSplit) {
-    toast('اتسجّلت: ' + (ui.sm === 'collect' ? 'تجميع ثم ' : 'تحويل مقسّم ') + KIND[k] + ' ' + fmt(A) + ' · ' + res.records.length + ' حركات');
+    toast('اتسجّلت: ' + (ui.sm === 'collect' ? 'تجميع ثم ' : 'تحويل مقسّم ') + KIND[k] + ' ' + fmt(A) + ' · ' + res.records.length + ' حركات' + (warnTxt ? ' — ' + warnTxt : ''));
     $('#amt').value = ''; $('#note').value = ''; $('#fee').value = ''; $('#cost').value = '';
     store.patchUI({ feeManual: false, costManual: false, dest: 'vf', sp: {}, spKey: '', col: null });
     $('#amt').focus();
     return;
   }
   var chosenWallet = state.wallets.filter(function (x) { return x.id === ui.sel; })[0];
-  toast('اتسجّلت: ' + KIND[k] + ' ' + fmt(A) + ' · ' + (chosenWallet ? chosenWallet.name : ''));
+  toast('اتسجّلت: ' + (deferred ? 'آجل · ' : '') + KIND[k] + ' ' + fmt(A) + ' · ' + (chosenWallet ? chosenWallet.name : '') + (warnTxt ? ' — ' + warnTxt : ''));
   $('#amt').value = ''; $('#note').value = ''; $('#fee').value = ''; $('#cost').value = '';
   store.patchUI({ feeManual: false, costManual: false, dest: 'vf', manualSel: false });
   $('#amt').focus();

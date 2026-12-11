@@ -28,6 +28,45 @@ export function saveInbox(db, queue, deviceId, inboxPatch) {
 }
 
 /**
+ * Turns the raw messages another phone uploaded in the background (`settings/rawsms_<dev>`:
+ * items id -> {a: sender, b: body, d: date ms}) into inbox entries, parsed with the same parser
+ * as a normal scan, so an SMS has the same id whichever way it arrived.
+ * @param {Record<string, {items?: Record<string, {a?: string, b?: string, d?: number}>}>} raws keyed by device id
+ * @returns {Record<string, {items: Record<string, any>, ign: string[]}>} keyed '~raw~<dev>'
+ */
+export function rawInbox(raws) {
+  /** @type {Record<string, {items: Record<string, any>, ign: string[]}>} */
+  var out = {};
+  Object.keys(raws || {}).forEach(function (dev) {
+    var items = {};
+    var src = (raws[dev] || {}).items || {};
+    Object.keys(src).forEach(function (k) {
+      var m = src[k] || {};
+      if (!/vf/i.test(String(m.a || '')) || !m.b) return;
+      var it = parseSms(String(m.b), Number(m.d) || 0);
+      if (it && it.id) items[it.id] = it;
+    });
+    out['~raw~' + dev] = { items: items, ign: [] };
+  });
+  return out;
+}
+
+/**
+ * Every SMS item any phone has seen, by id (later phones' fields win).
+ * @param {Record<string, {items?: object}>} inbox
+ * @returns {Record<string, any>}
+ */
+export function allInboxItems(inbox) {
+  /** @type {Record<string, any>} */
+  var all = {};
+  Object.keys(inbox || {}).forEach(function (d) {
+    var o = inbox[d] || {};
+    Object.keys(o.items || {}).forEach(function (i) { all[i] = Object.assign(all[i] || {}, /** @type {any} */ (o.items)[i]); });
+  });
+  return all;
+}
+
+/**
  * Pending SMS-derived operations not yet confirmed or ignored, each with a
  * suggested wallet (`.sug`) guessed from the destination phone or the
  * resulting balance the SMS reported.
@@ -51,7 +90,7 @@ export function pendingItems(wallets, inbox, liveTxList, computeResult) {
   var vb = {};
   wallets.forEach(function (w) { if (C.W[w.id]) vb[w.id] = C.W[w.id].bal; });
   list.forEach(function (it) {
-    var delta = it.k === 'out' ? -(it.a + (it.c || 0)) : it.k === 'cashout' ? -it.a : it.a;
+    var delta = it.k === 'out' ? -(it.a + (it.c || 0)) : (it.k === 'cashout' || it.k === 'pay') ? -it.a : it.a;
     var cand = wallets.filter(function (w) { return w.active !== false && w.type !== 'insta'; }), pick = null;
     if (it.wn) {
       var d10 = String(it.wn).slice(-10);
@@ -62,6 +101,12 @@ export function pendingItems(wallets, inbox, liveTxList, computeResult) {
       if (hit.length === 1) pick = hit[0].id;
     }
     it.sug = pick;
+    // matched by phone number (not by balance): tell the card if the balance after the SMS disagrees with the app
+    delete it.drift;
+    if (pick && it.wn && it.bal != null) {
+      var dr = Math.round((it.bal - (vb[pick] + delta)) * 100) / 100;
+      if (Math.abs(dr) > 0.5) { it.drift = dr; it.driftTo = Math.round((vb[pick] + delta) * 100) / 100; }
+    }
     if (pick) vb[pick] += delta;
   });
   return list;
@@ -91,17 +136,24 @@ export async function ignorePending(db, queue, deviceId, inbox, itemId) {
  * @param {number} fee
  * @param {import('../domain/compute.js').ComputeResult} computeResult
  * @param {{vfSame:number}} settings
+ * @param {{deferred?: boolean, customer?: string}} [opts] "آجل" (in/out only)
  */
-export async function confirmPending(db, queue, deviceId, ledger, item, walletId, fee, computeResult, settings) {
+export async function confirmPending(db, queue, deviceId, ledger, item, walletId, fee, computeResult, settings, opts) {
   if (!walletId) return { ok: false, error: 'no-wallet' };
   var F = Math.max(0, fee || 0), x = computeResult.W[walletId];
   var rec = { id: rid('t'), ts: item.ts, w: walletId, a: item.a, f: F, n: item.p || '', sid: item.id };
   if (item.k === 'in') rec.k = 'in';
   else if (item.k === 'out') { rec.k = 'out'; rec.c = item.c || 0; rec.d = (item.c || 0) <= settings.vfSame + 0.0001 ? 'vf' : 'other'; }
+  else if (item.k === 'pay') { rec.k = 'out'; rec.pay = 1; rec.c = 0; rec.d = 'vf'; rec.f = F; }
   else if (item.k === 'cashout') rec.k = 'cashout';
   else { rec.k = 'topup'; rec.f = 0; }
   if (x && ((rec.k === 'out' && x.bal < item.a + (item.c || 0) - 0.005) || (rec.k === 'cashout' && x.bal < item.a - 0.005))) {
     return { ok: false, error: 'insufficient' };
+  }
+  if (opts && opts.deferred && (rec.k === 'in' || rec.k === 'out')) {
+    var cn = (opts.customer || '').trim();
+    if (!cn) return { ok: false, error: 'need-name' };
+    rec.dl = 1; rec.cn = cn;
   }
   await persistTxs(db, queue, deviceId, ledger, [rec]);
   return { ok: true, record: rec };

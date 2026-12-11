@@ -4,6 +4,9 @@
 // transactions.js's header comment for why).
 import { pad } from '../domain/time.js';
 import { rid } from '../domain/ids.js';
+import { dayKey } from '../domain/time.js';
+import { preFromRemaining } from '../domain/limits.js';
+import { walletInUse } from '../domain/wallets.js';
 
 /**
  * @typedef {object} WalletForm
@@ -12,6 +15,11 @@ import { rid } from '../domain/ids.js';
  * @property {string} type
  * @property {number} [dayLimit]
  * @property {number} [monthLimit]
+ * @property {number} [remainIn] monthly receive room left per the wallet's own app (omit = unchanged)
+ * @property {number} [remainOut] monthly send room left per the wallet's own app (omit = unchanged)
+ * @property {number} [recIn] receive usage the app already counted this month
+ * @property {number} [recOut] send usage the app already counted this month
+ * @property {number} [minBal] alert when the balance falls under this (0 = none)
  * @property {boolean} active
  * @property {number} balance
  */
@@ -37,6 +45,13 @@ export function createOrUpdateWallet(db, queue, clock, existingWallet, currentBa
     monthLimit: form.monthLimit || settings.defMon,
     active: !!form.active,
   };
+  if (form.minBal != null) rec.minBal = form.minBal > 0 ? form.minBal : 0;
+  if (form.remainIn != null || form.remainOut != null) {
+    var mk = dayKey(clock.now()).slice(0, 6), old = (existingWallet && existingWallet.pre && existingWallet.pre.mk === mk) ? existingWallet.pre : { i: 0, o: 0 };
+    rec.pre = { mk: mk, i: old.i || 0, o: old.o || 0 };
+    if (form.remainIn != null) rec.pre.i = preFromRemaining(rec.monthLimit, form.remainIn, form.recIn || 0);
+    if (form.remainOut != null) rec.pre.o = preFromRemaining(rec.monthLimit, form.remainOut, form.recOut || 0);
+  }
   if (existingWallet) {
     var changedBalance = Math.abs(form.balance - currentBalance) > 0.001;
     if (changedBalance) { rec.base = form.balance; rec.baseTs = clock.now(); }
@@ -92,4 +107,18 @@ export function setupWallets(db, queue, form) {
     }
     return p;
   }).then(function () { return { ok: true }; });
+}
+
+/**
+ * Deletes a wallet only when no operation ever touched it; otherwise it must be deactivated
+ * (history, profit and the daily close keep pointing at it).
+ * @param {import('./ports.js').DbPort} db
+ * @param {(fn: () => Promise<any>) => Promise<any>} queue
+ * @param {Record<string, any[]>} ledger
+ * @param {string} walletId
+ */
+export function deleteWallet(db, queue, ledger, walletId) {
+  if (walletInUse(ledger, walletId)) return Promise.resolve({ ok: false, error: 'in-use' });
+  return queue(function () { return db.collection('wallets').doc(walletId).delete(); })
+    .then(function () { return { ok: true }; });
 }
