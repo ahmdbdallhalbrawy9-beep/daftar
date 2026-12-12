@@ -39,3 +39,13 @@ export function shiftDay(dk, n) {
   var d = new Date(Date.UTC(+dk.slice(0, 4), +dk.slice(4, 6) - 1, +dk.slice(6, 8) + n));
   return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate());
 }
+
+/**
+ * How a day relates to today, for list separators.
+ * @param {number} ts @param {number} now
+ * @returns {'today'|'yesterday'|'other'}
+ */
+export function dayRel(ts, now) {
+  var d = dayKey(ts), t = dayKey(now);
+  return d === t ? 'today' : d === shiftDay(t, -1) ? 'yesterday' : 'other';
+}
