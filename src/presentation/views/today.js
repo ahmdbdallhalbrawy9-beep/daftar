@@ -33,13 +33,15 @@ export function renderGuide(store) {
   var noPh = act.filter(function (w) { return !(w.phone || '').trim(); }).length;
   var opened = state.settings.openDay === dayKey(Date.now());
   if (!noPh && opened) { box.innerHTML = ''; return; }
-  var li = function (done, t) { return '<div class="small" style="display:flex;gap:6px"><span>' + (done ? '✅' : '⬜') + '</span><span>' + t + '</span></div>'; };
-  box.innerHTML = '<div class="card"><b>خطوات البداية</b>' +
-    li(true, 'المحافظ اتعملت') +
-    li(!noPh, 'اكتب رقم كل محفظة من تبويب "المحافظ" ← تعديل' + (noPh ? ' (باقي ' + noPh + ')' : '')) +
-    li(false, 'اظبط رصيد كل محفظة من تبويب "اليوم" ← الجرد، عشان الرسائل تتعرف على المحفظة') +
-    li(opened, 'سجّل "إدخال نقدية الدرج" أول كل يوم') +
-    '<button class="btn" id="guideOk">تمام، فهمت</button></div>';
+  var step = function (done, t, attr) {
+    return '<button class="gstep' + (done ? ' done' : '') + '" ' + attr + '><span class="gchk" aria-hidden="true">' + (done ? '✓' : '') + '</span><span>' + t + '</span></button>';
+  };
+  var left = (noPh ? 1 : 0) + 1 + (opened ? 0 : 1);
+  box.innerHTML = '<div class="card guide"><div class="row" style="justify-content:space-between"><b>ابدأ في 3 خطوات</b><span class="small">باقي ' + left + '</span></div>' +
+    step(!noPh, 'اكتب رقم كل محفظة' + (noPh ? ' (باقي ' + noPh + ')' : ''), 'data-t="wallets"') +
+    step(false, 'اظبط رصيد كل محفظة (من اليوم ← الجرد) عشان الرسائل تتعرف على المحفظة', 'data-t="day"') +
+    step(opened, 'سجّل نقدية الدرج أول كل يوم', 'data-oc="1"') +
+    '<button class="btn-ghost" id="guideOk">تمام، فهمت</button></div>';
 }
 
 export function dismissGuideAction() {
