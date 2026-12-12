@@ -10,7 +10,7 @@ import { createStore } from './presentation/store.js';
 import { showTab } from './presentation/router.js';
 import { toast } from './presentation/components/toast.js';
 import { renderSyncPill } from './presentation/components/pill.js';
-import { pendActionFromCard, renderPend, updatePendWarn, openPendIgnoreSheet, togglePendAll } from './presentation/components/pendingCard.js';
+import { pendActionFromCard, renderPend, updatePendWarn, openPendIgnoreSheet, togglePendAll, togglePendOpen } from './presentation/components/pendingCard.js';
 import { renderTx, autoSplitAction, saveAction, doSetupAction } from './presentation/views/transaction.js';
 import { renderWallets, openWalletSheet } from './presentation/views/wallets.js';
 import {
@@ -242,6 +242,7 @@ document.addEventListener('click', function (e) {
   }
   if (t.id === 'pendIgn') return openPendIgnoreSheet(store, getCtx(), C);
   if (t.id === 'pendMore') return togglePendAll(store);
+  if (t.closest && t.closest('#pendToggle')) return togglePendOpen(store);
   if (t.id === 'smsScan' || t.id === 'smsScan2') return scanSmsAction(true);
   if (t.dataset.svc) {
     store.patchUI({
