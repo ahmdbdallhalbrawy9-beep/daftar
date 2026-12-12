@@ -90,7 +90,7 @@ nav button{flex-direction:column;padding:9px 2px;font-size:var(--fs-xs);min-heig
 .settings-grid{display:flex;flex-direction:column;gap:14px}
 @media (min-width:1024px){
   .settings-grid{display:block;column-count:2;column-gap:var(--sp-6)}
-  .settings-grid>.card{break-inside:avoid;margin-bottom:var(--sp-6)}
+  .settings-grid>.sgroup{break-inside:avoid;margin-bottom:var(--sp-6)}
   .settings-grid>.danger-zone{column-span:all;margin-top:0}
 }
 
@@ -100,3 +100,13 @@ nav button{flex-direction:column;padding:9px 2px;font-size:var(--fs-xs);min-heig
 .gear.on{background:var(--accent-soft);color:var(--accent)}
 @media (max-width:639px){nav .nav-set{display:none}}
 @media (min-width:640px){.gear{display:none}}
+
+/* settings sections (collapsible groups of cards) */
+.sgroup{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.sgroup>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:var(--sp-4);min-height:56px}
+.sgroup>summary::-webkit-details-marker{display:none}
+.sgroup>summary>span{display:flex;flex-direction:column;gap:2px}
+.sgroup>summary::after{content:"▾";color:var(--muted);font-size:var(--fs-lg);transition:transform var(--dur) var(--ease);flex:none}
+.sgroup[open]>summary::after{transform:rotate(180deg)}
+.sgroup[open]>summary{border-block-end:1px solid var(--line)}
+.sgroup-body{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3);background:var(--bg)}

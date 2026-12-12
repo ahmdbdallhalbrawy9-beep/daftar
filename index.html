@@ -170,8 +170,10 @@
   </section>
 
   <section id="tab-set" class="tab">
-    <div class="page-head"><div><h2 class="page-title">إعدادات</h2><p class="sub">الأسعار، النسخ الاحتياطي، والحساب</p></div><div class="page-end" data-slot></div></div>
+    <div class="page-head"><div><h2 class="page-title">إعدادات</h2><p class="sub">مقسّمة أقسام — افتح القسم اللي محتاجه</p></div><div class="page-end" data-slot></div></div>
     <div class="settings-grid">
+    <details class="sgroup" open><summary><span><b>الأسعار والمظهر</b><span class="small">المظهر، العمولات، رسوم المحافظ</span></span></summary>
+    <div class="sgroup-body">
     <div class="card">
       <b>المظهر</b>
       <div class="seg" id="themeSeg">
@@ -205,15 +207,35 @@
       </div>
       <button class="btn" id="saveRates">حفظ الرسوم</button>
     </div>
+    </div></details>
+    <details class="sgroup"><summary><span><b>الرسائل والخلفية</b><span class="small">قراءة رسائل فودافون كاش والتشغيل في الخلفية</span></span></summary>
+    <div class="sgroup-body">
     <div class="card" id="smsCard">
       <b>قراءة رسائل فودافون كاش</b>
       <p class="small" id="smsInfo"></p>
       <button class="btn" id="smsScan">فحص الرسائل الآن</button>
     </div>
+    <div class="card" id="bgCard" hidden>
+      <b>الخلفية والإشعارات</b>
+      <label class="check"><input type="checkbox" id="kaOn"> خلّي التطبيق شغّال في الخلفية (إشعار هادي دايم — عشان الرسايل توصل والتطبيق مقفول)</label>
+      <label class="check"><input type="checkbox" id="lnOn"> إشعار لما ليميت محفظة يقرب يخلص أو يخلص</label>
+      <p class="small" id="smsUp" hidden></p>
+      <p class="small" id="bgInfo"></p>
+      <div class="row"><button class="btn" id="smsPerm" hidden>اسمح باستقبال الرسايل</button><button class="btn" id="smsNow" hidden>ارفع الرسايل دلوقتي</button><button class="btn" id="bgNotif" hidden>اسمح بالإشعارات</button><button class="btn" id="bgBat" hidden>فك قيود البطارية</button></div>
+    </div>
+    </div></details>
+    <details class="sgroup"><summary><span><b>الحساب والموبايلات</b><span class="small">الدخول، المزامنة، التثبيت</span></span></summary>
+    <div class="sgroup-body">
     <div class="card" id="acctCard" hidden>
       <b>الحساب</b>
       <p class="small" id="acctEmail"></p>
       <button class="btn" id="logoutBtn">تسجيل الخروج</button>
+    </div>
+    <div class="card" id="devCard" hidden>
+      <b>المزامنة والموبايلات</b>
+      <p class="small" id="syncStatus"></p>
+      <button class="btn" id="syncNow">زامن دلوقتي</button>
+      <div id="devList"></div>
     </div>
     <div class="card">
       <b>مكان البيانات</b>
@@ -225,20 +247,9 @@
       <p class="small">ثبّته على الشاشة الرئيسية عشان يفتح زي أي تطبيق ويشتغل من غير نت.</p>
       <button class="btn-primary" id="installBtn">تثبيت التطبيق</button>
     </div>
-    <div class="card" id="devCard" hidden>
-      <b>المزامنة والموبايلات</b>
-      <p class="small" id="syncStatus"></p>
-      <button class="btn" id="syncNow">زامن دلوقتي</button>
-      <div id="devList"></div>
-    </div>
-    <div class="card" id="bgCard" hidden>
-      <b>الخلفية والإشعارات</b>
-      <label class="check"><input type="checkbox" id="kaOn"> خلّي التطبيق شغّال في الخلفية (إشعار هادي دايم — عشان الرسايل توصل والتطبيق مقفول)</label>
-      <label class="check"><input type="checkbox" id="lnOn"> إشعار لما ليميت محفظة يقرب يخلص أو يخلص</label>
-      <p class="small" id="smsUp" hidden></p>
-      <p class="small" id="bgInfo"></p>
-      <div class="row"><button class="btn" id="smsPerm" hidden>اسمح باستقبال الرسايل</button><button class="btn" id="smsNow" hidden>ارفع الرسايل دلوقتي</button><button class="btn" id="bgNotif" hidden>اسمح بالإشعارات</button><button class="btn" id="bgBat" hidden>فك قيود البطارية</button></div>
-    </div>
+    </div></details>
+    <details class="sgroup"><summary><span><b>النسخ الاحتياطي</b><span class="small">نسخ تلقائية ويدوية واسترجاع</span></span></summary>
+    <div class="sgroup-body">
     <div class="card" id="abCard" hidden>
       <b>نسخ تلقائية كل يوم</b>
       <p class="small" id="abInfo">التطبيق بياخد نسخة كل يوم لوحده ويحفظها في حسابك (آخر 7 أيام).</p>
@@ -253,6 +264,7 @@
       <input id="bkFile" type="file" accept=".json,application/json" hidden>
       <button class="btn-danger" id="bkConfirm" hidden>تأكيد: استبدال كل البيانات الحالية بالنسخة</button>
     </div>
+    </div></details>
     <div class="danger-zone">
       <h2>منطقة الخطر</h2>
       <div class="card">
