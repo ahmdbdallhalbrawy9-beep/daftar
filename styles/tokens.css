@@ -6,23 +6,24 @@
   color-scheme: light;
 
   /* Surfaces & text */
-  --bg:#f4f6f4;          /* page */
+  --bg:#f2faf6;          /* page */
   --surface:#ffffff;     /* cards, nav, sheets */
-  --surface-2:#eef2ef;   /* inputs, nested blocks, hover */
+  --surface-2:#e6f4ee;   /* inputs, nested blocks, hover */
   --fg:#14201a;          /* primary text */
   --muted:#5b6b63;       /* secondary text, labels */
-  --line:#dde3de;        /* borders, separators */
-  --line-strong:#c5cec8; /* input borders, dividers that must be seen */
+  --line:#d3e7dc;        /* borders, separators */
+  --line-strong:#b9d3c6; /* input borders, dividers that must be seen */
 
   /* Brand */
-  --accent:#0d6b54;
-  --accent-hover:#0a5a46;
+  --accent:#0b7d5e;
+  --accent-hover:#096b50;
   --accent-fg:#ffffff;
-  --accent-soft:#e0f0ea;
-  --focus:#0d6b54;
+  --accent-soft:#d6f2e5;
+  --focus:#0b7d5e;
 
   /* Semantic */
-  --good:#1b7a3a;  --good-soft:#dcf1e2;
+  --good:#0e7a45;  --good-soft:#dcf5e6;
+  --out:#c2410c;   --out-soft:#ffe9dd;  /* money out: warm orange, distinct from --bad (error) */
   --warn:#8f5400;  --warn-soft:#fbecd0;
   --bad:#b3261e;   --bad-soft:#f9dfdc;
   --info:#1f5fa8;  --info-soft:#e0ebf8;
@@ -65,6 +66,7 @@
     --fg:#e8ede9; --muted:#99a9a0; --line:#2c3733; --line-strong:#3d4a44;
     --accent:#4cc29b; --accent-hover:#63d0ab; --accent-fg:#06281d; --accent-soft:#17352b; --focus:#4cc29b;
     --good:#6fd08c; --good-soft:#173324;
+    --out:#ffa06b; --out-soft:#3a2216;
     --warn:#e8aa52; --warn-soft:#38290f;
     --bad:#ff8f86;  --bad-soft:#3b1d1a;
     --info:#7fb2f0; --info-soft:#17283d;
@@ -77,6 +79,7 @@
   --fg:#e8ede9; --muted:#99a9a0; --line:#2c3733; --line-strong:#3d4a44;
   --accent:#4cc29b; --accent-hover:#63d0ab; --accent-fg:#06281d; --accent-soft:#17352b; --focus:#4cc29b;
   --good:#6fd08c; --good-soft:#173324;
+    --out:#ffa06b; --out-soft:#3a2216;
   --warn:#e8aa52; --warn-soft:#38290f;
   --bad:#ff8f86;  --bad-soft:#3b1d1a;
   --info:#7fb2f0; --info-soft:#17283d;
