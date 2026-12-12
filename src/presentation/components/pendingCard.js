@@ -76,10 +76,11 @@ export function renderPend(store, computeResult, smsAvailable) {
     var isF = it.k !== 'dep', lbl = it.k === 'cashout' ? 'خسارة السحب' : 'عمولتك';
     var defF = it.k === 'in' || it.k === 'out' ? Math.round(it.a * state.settings.feePct / 100) : it.k === 'cashout' ? Math.round(it.a * state.settings.feePctC / 100) : 0;
     var pw0 = pendWarnText(state, computeResult, it.k, it.a, it.sug), canDef = it.k === 'in' || it.k === 'out';
-    h += '<div class="sp" data-pid="' + esc(it.id) + '" data-pk="' + esc(it.k) + '" data-pa="' + it.a + '"><div class="l1"><b>' + PKIND[it.k] + ' · ' + fm2(it.a) + ' ج</b><span class="small num">' + hhmm(it.ts) + '</span></div>' +
+    var dn = it.k === 'out' || it.k === 'cashout' || it.k === 'pay';
+    h += '<div class="sp ' + (dn ? 'dn' : 'up') + '" data-pid="' + esc(it.id) + '" data-pk="' + esc(it.k) + '" data-pa="' + it.a + '"><div class="l1"><span><b>' + PKIND[it.k] + '</b> <span class="small num">' + hhmm(it.ts) + '</span></span><b class="amt num">' + (dn ? '−' : '+') + fm2(it.a) + ' ج</b></div>' +
       '<div class="small num">' + (it.p ? esc(it.p) + ' · ' : '') + (it.c ? 'رسوم المحفظة ' + fm2(it.c) + ' · ' : '') + (it.bal != null ? 'الرصيد بعدها ' + fm2(it.bal) : '') + '</div>' +
       '<div class="row"><select data-pw><option value="">اختار المحفظة</option>' + ws.map(function (w) { return '<option value="' + esc(w.id) + '"' + (w.id === it.sug ? ' selected' : '') + '>' + esc(w.name) + (w.phone ? ' · ' + esc(w.phone) : '') + '</option>'; }).join('') + '</select>' +
-      (isF ? '<input data-pf inputmode="decimal" autocomplete="off" placeholder="' + lbl + '" value="' + defF + '">' : '') + '</div>' +
+      (isF ? '<label class="fld"><span class="small">' + lbl + ' (ج)</span><input data-pf inputmode="decimal" autocomplete="off" value="' + defF + '"></label>' : '') + '</div>' +
       (it.drift ? '<div class="cashwarn soft">الرصيد بعد العملية في الرسالة ' + fm2(it.bal) + ' والتطبيق هيبقى ' + fm2(it.driftTo) + ' (فرق ' + fm2(Math.abs(it.drift)) + '). فيه عملية ناقصة أو غلط.</div>' : '') +
       '<div data-pwarn="1">' + (pw0 ? '<div class="cashwarn soft">' + esc(pw0) + '</div>' : '') + '</div>' +
       (canDef ? '<details class="xtra" data-perm="credit"><summary>خيارات إضافية</summary><div class="xtra-body"><label class="check"><input type="checkbox" data-pdl="1"> آجل (الكاش هيتسلّم بعدين)</label><input data-pcn="1" autocomplete="off" list="custList" placeholder="اسم العميل"></div></details>' : '') +
