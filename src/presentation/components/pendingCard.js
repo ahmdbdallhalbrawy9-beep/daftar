@@ -55,7 +55,7 @@ export function renderPend(store, computeResult, smsAvailable) {
   var box = $('#pendBox');
   var items = pendingItems(state.wallets, state.inbox, liveTxs(state.ledger), computeResult);
   var key = items.map(function (i) { return i.id + ':' + (i.sug || '') + ':' + (i.bal == null ? '' : i.bal) + ':' + (i.drift || ''); }).join('|') +
-    '|' + state.wallets.map(function (w) { return w.id + w.name; }).join(',') + '|' + (smsAvailable ? 1 : 0) + '|' + (state.ui.pendAll ? 1 : 0) + '|' + dayKey(Date.now());
+    '|' + state.wallets.map(function (w) { return w.id + w.name; }).join(',') + '|' + (smsAvailable ? 1 : 0) + '|' + (state.ui.pendAll ? 1 : 0) + (state.ui.pendOpen ? 1 : 0) + '|' + dayKey(Date.now());
   $('#smsInfo').textContent = smsAvailable
     ? 'التطبيق بيقرا رسائل فودافون كاش على الموبايل ده ويعرضها كعمليات مقترحة تأكدها بضغطة.'
     : 'قراءة الرسائل بتشتغل في تطبيق الأندرويد (APK) بس. العمليات المقترحة من أي موبايل بتظهر هنا برضه.';
@@ -65,10 +65,14 @@ export function renderPend(store, computeResult, smsAvailable) {
   if (ae && box.contains(ae) && ae.tagName === 'INPUT') return;
   store.patchUI({ pendKey: key });
   if (!items.length && !smsAvailable) { box.innerHTML = ''; return; }
+  if (items.length && !state.ui.pendOpen) {
+    box.innerHTML = '<button class="pendstrip" id="pendToggle"><span class="pendcount num">' + items.length + '</span><span><b>رسائل جديدة</b><span class="small">اضغط عشان تراجعها وتسجّل</span></span></button>';
+    return;
+  }
   var ws = state.wallets.filter(function (w) { return w.active !== false && w.type !== 'insta'; });
   var h = '<div class="card"><div class="row" style="justify-content:space-between"><b>رسائل جديدة (' + items.length + ')</b>' + (smsAvailable ? '<button class="btn-ghost" id="smsScan2" style="flex:0 0 auto">فحص</button>' : '') + '</div>';
   if (!items.length) h += '<div class="small">مفيش رسائل جديدة.</div>';
-  if (items.length > 1) h += '<button class="btn-ghost pend-ign" id="pendIgn">تجاهل القديم…</button>';
+  if (items.length) h += '<div class="row"><button class="btn-ghost" id="pendToggle">إخفاء</button>' + (items.length > 1 ? '<button class="btn-ghost pend-ign" id="pendIgn">تجاهل القديم…</button>' : '') + '</div>';
   var now = Date.now(), shown = state.ui.pendAll ? items.length : Math.min(SHOW_FIRST, items.length), lastDay = '';
   items.slice().reverse().slice(0, shown).forEach(function (it) {
     var dk = dayKey(it.ts);
@@ -88,6 +92,11 @@ export function renderPend(store, computeResult, smsAvailable) {
   });
   if (items.length > SHOW_FIRST) h += '<button class="btn-ghost" id="pendMore">' + (state.ui.pendAll ? 'إخفاء الباقي' : 'عرض الباقي (' + (items.length - SHOW_FIRST) + ')') + '</button>';
   box.innerHTML = h + '</div>';
+}
+
+/** Open / collapse the pending messages list. */
+export function togglePendOpen(store) {
+  store.patchUI({ pendOpen: !store.getState().ui.pendOpen, pendKey: '' });
 }
 
 /** Toggle "show all pending cards". */
